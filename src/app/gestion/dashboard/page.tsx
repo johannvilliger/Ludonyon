@@ -837,6 +837,15 @@ export default async function DashboardGestionPage() {
               valeurInitiale={parametres.code_impression}
               onSave={modifierCodeImpression}
             />
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-zinc-600">
+              <span>Programme à installer sur le(s) PC branché(s) aux imprimantes :</span>
+              <a href="/print-agent/print-agent.exe" download className="text-blue-600 hover:underline">
+                print-agent.exe
+              </a>
+              <a href="/print-agent/config.example.json" download className="text-blue-600 hover:underline">
+                modèle config.json
+              </a>
+            </p>
             {etiquettesImpression && (
               <div className="flex items-center justify-between gap-3">
                 <p className="text-sm text-zinc-600">

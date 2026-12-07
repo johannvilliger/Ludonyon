@@ -96,6 +96,14 @@ Le fichier `dist/print-agent.exe` est généré — le copier avec
 `config.example.json` (renommé en `config.json` et rempli) sur le PC
 d'impression.
 
+Pour que le lien de téléchargement du dashboard (section "Impression des
+tickets (print-agent)") serve toujours la dernière version, copier aussi
+`dist/print-agent.exe` vers `public/print-agent/print-agent.exe` à la racine
+du dépôt (et `config.example.json` vers
+`public/print-agent/config.example.json` s'il a changé), puis commiter —
+ce sont de simples fichiers statiques, aucune étape de build supplémentaire
+côté site.
+
 ## Tester sans l'imprimante physique
 
 ```
