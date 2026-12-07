@@ -340,8 +340,8 @@ export async function encaisserPanier(
 // le réimpression a posteriori depuis l'historique dashboard (voir
 // gestion/dashboard/historique/[numero]/actions.ts).
 export async function queuerTicketPapierPourVente(venteId: string, numeroCaisse: number): Promise<void> {
-  const vente = await queryOne<{ created_at: string; taux_achat: number }>(
-    `SELECT v.created_at, e.taux_achat
+  const vente = await queryOne<{ created_at: string; taux_achat: number; acheteur_benevole: number }>(
+    `SELECT v.created_at, e.taux_achat, v.acheteur_benevole
      FROM ventes v JOIN editions e ON e.id = v.edition_id
      WHERE v.id = ?`,
     [venteId],
@@ -367,6 +367,7 @@ export async function queuerTicketPapierPourVente(venteId: string, numeroCaisse:
     })),
     total: arrondiCentimes(lignes.reduce((sum, l) => sum + Number(l.prix_encaisse), 0)),
     tauxAchat: Number(vente.taux_achat),
+    acheteurBenevole: Boolean(vente.acheteur_benevole),
   };
 
   await query("INSERT INTO etiquettes_impression (id, numero_caisse, contenu_json) VALUES (?, ?, ?)", [

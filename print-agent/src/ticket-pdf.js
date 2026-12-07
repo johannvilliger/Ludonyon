@@ -73,6 +73,12 @@ function formaterDate(iso) {
 // caisse/[numero]/actions.ts, encaisserPanier. On retrouve donc le prix
 // vendeur en divisant par (1 + tauxAchat), pas en soustrayant 10% (piège :
 // les deux se ressemblent mais ne donnent pas le même résultat).
+//
+// Sauf acheteurBenevole : un acheteur bénévole paie le prix catalogue SANS
+// majoration (voir prixAffiche dans caisse-scanner.tsx) — prixEncaisse est
+// alors déjà le prix vendeur, rien à en retirer. Diviser quand même par
+// (1 + tauxAchat) afficherait un montant par article trop bas ET ferait
+// apparaître des "frais de fonctionnement" jamais perçus sur cette vente.
 function calculerLignes(contenu) {
   // PDFKit a besoin d'une instance de document pour mesurer du texte, mais
   // les métriques des polices standards (Helvetica) sont fixes : ce document
@@ -81,7 +87,9 @@ function calculerLignes(contenu) {
   docMesure.font("Helvetica").fontSize(8);
 
   return contenu.articles.map((article) => {
-    const montantNet = arrondi2(article.prixEncaisse / (1 + contenu.tauxAchat));
+    const montantNet = contenu.acheteurBenevole
+      ? arrondi2(article.prixEncaisse)
+      : arrondi2(article.prixEncaisse / (1 + contenu.tauxAchat));
     const hauteur = Math.max(11, docMesure.heightOfString(article.nom, { width: LARGEUR_NOM })) + 3;
     return { nom: article.nom, montantNet, hauteur };
   });
@@ -185,17 +193,19 @@ async function rendreSegment(contenu, lignesSegment, toutesLesLignes, infos, tic
       .stroke();
     doc.moveDown(0.4);
 
-    const sousTotal = arrondi2(toutesLesLignes.reduce((somme, l) => somme + l.montantNet, 0));
-    const frais = arrondi2(contenu.total - sousTotal);
-    const pourcent = Math.round(contenu.tauxAchat * 100);
+    if (!contenu.acheteurBenevole) {
+      const sousTotal = arrondi2(toutesLesLignes.reduce((somme, l) => somme + l.montantNet, 0));
+      const frais = arrondi2(contenu.total - sousTotal);
+      const pourcent = Math.round(contenu.tauxAchat * 100);
 
-    doc.x = MARGE_PT;
-    doc
-      .font("Helvetica")
-      .fontSize(7.5)
-      .fillColor("#000000")
-      .text(`Frais de fonctionnement (${pourcent}%) : ${formaterMontant(frais)}`, { width: LARGEUR_UTILE });
-    doc.moveDown(0.5);
+      doc.x = MARGE_PT;
+      doc
+        .font("Helvetica")
+        .fontSize(7.5)
+        .fillColor("#000000")
+        .text(`Frais de fonctionnement (${pourcent}%) : ${formaterMontant(frais)}`, { width: LARGEUR_UTILE });
+      doc.moveDown(0.5);
+    }
 
     doc
       .font("Helvetica-Bold")
