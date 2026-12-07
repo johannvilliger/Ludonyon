@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { demanderQuittanceRetroactive, imprimerQuittanceRetroactive } from "./actions";
+import { demanderQuittanceRetroactive, imprimerQuittanceRetroactive, reimprimerTicketRetroactif } from "./actions";
 
-export function ActionsQuittanceVente({ venteId }: { venteId: string }) {
+export function ActionsQuittanceVente({ venteId, numeroCaisse }: { venteId: string; numeroCaisse: number }) {
   const [ouvert, setOuvert] = useState(false);
   const [email, setEmail] = useState("");
   const [pending, startTransition] = useTransition();
@@ -27,6 +27,17 @@ export function ActionsQuittanceVente({ venteId }: { venteId: string }) {
       const resultat = await imprimerQuittanceRetroactive(venteId);
       setMessage({
         texte: resultat.ok ? "Envoyée à l'impression centralisée." : (resultat.error ?? "Échec."),
+        erreur: !resultat.ok,
+      });
+    });
+  }
+
+  function reimprimerTicket() {
+    setMessage(null);
+    startTransition(async () => {
+      const resultat = await reimprimerTicketRetroactif(venteId, numeroCaisse);
+      setMessage({
+        texte: resultat.ok ? "Ticket renvoyé à l'impression." : (resultat.error ?? "Échec."),
         erreur: !resultat.ok,
       });
     });
@@ -71,7 +82,15 @@ export function ActionsQuittanceVente({ venteId }: { venteId: string }) {
           onClick={imprimer}
           className="rounded border border-zinc-300 px-2 py-0.5 font-medium hover:border-zinc-400 disabled:opacity-50"
         >
-          Imprimer
+          Imprimer (quittance A4)
+        </button>
+        <button
+          type="button"
+          disabled={pending}
+          onClick={reimprimerTicket}
+          className="rounded border border-zinc-300 px-2 py-0.5 font-medium hover:border-zinc-400 disabled:opacity-50"
+        >
+          Réimprimer le ticket
         </button>
       </div>
       {message && <span className={message.erreur ? "text-red-600" : "text-emerald-600"}>{message.texte}</span>}

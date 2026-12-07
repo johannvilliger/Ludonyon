@@ -7,12 +7,22 @@ function formatHeure(dateStr: string): string {
   return d.toLocaleTimeString("fr-CH", { hour: "2-digit", minute: "2-digit" });
 }
 
-// avecActions : n'affiche "Quittance par email" / "Imprimer" que depuis le
-// dashboard (gestion/dashboard/historique/[numero]/page.tsx) — jamais depuis
-// la page caisse elle-même (caisse/[numero]/historique/page.tsx), qui
-// n'exige qu'une autorisation de poste de caisse, pas dashboardEstConnecte
-// (voir les deux actions dans ./historique/[numero]/actions.ts).
-export function HistoriqueCaisse({ lignes, avecActions }: { lignes: LigneHistorique[]; avecActions?: boolean }) {
+// avecActions : n'affiche "Quittance par email" / "Imprimer" / "Réimprimer
+// le ticket" que depuis le dashboard
+// (gestion/dashboard/historique/[numero]/page.tsx) — jamais depuis la page
+// caisse elle-même (caisse/[numero]/historique/page.tsx), qui n'exige qu'une
+// autorisation de poste de caisse, pas dashboardEstConnecte (voir les
+// actions dans ./historique/[numero]/actions.ts). numeroCaisse : nécessaire
+// au ticket papier réimprimé (voir ContenuTicket), inutilisé sinon.
+export function HistoriqueCaisse({
+  lignes,
+  avecActions,
+  numeroCaisse,
+}: {
+  lignes: LigneHistorique[];
+  avecActions?: boolean;
+  numeroCaisse: number;
+}) {
   if (lignes.length === 0) {
     return <p className="mt-3 text-sm text-zinc-500">Aucune transaction pour l&apos;instant.</p>;
   }
@@ -44,7 +54,7 @@ export function HistoriqueCaisse({ lignes, avecActions }: { lignes: LigneHistori
                 </span>
                 <span className="font-mono">{formaterMontant(l.total)}</span>
               </div>
-              {avecActions && <ActionsQuittanceVente venteId={l.id} />}
+              {avecActions && <ActionsQuittanceVente venteId={l.id} numeroCaisse={numeroCaisse} />}
             </li>
           ) : (
             <li key={`vidage-${l.id}`} className="flex items-center justify-between bg-red-50 px-4 py-3 text-sm">

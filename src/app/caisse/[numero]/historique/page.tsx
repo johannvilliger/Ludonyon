@@ -31,7 +31,7 @@ export default async function HistoriqueCaissePage({ params }: { params: Promise
       </Link>
       <h1 className="mt-2 text-3xl font-semibold tracking-tight">Historique</h1>
       {!caisse && <p className="mt-3 text-sm text-zinc-500">Aucune édition active pour le moment.</p>}
-      {caisse && <HistoriqueCaisse lignes={lignes} />}
+      {caisse && <HistoriqueCaisse lignes={lignes} numeroCaisse={numeroInt} />}
     </main>
   );
 }

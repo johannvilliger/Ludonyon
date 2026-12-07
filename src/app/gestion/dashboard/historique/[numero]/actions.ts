@@ -1,6 +1,6 @@
 "use server";
 
-import { envoyerUneQuittance } from "@/app/caisse/[numero]/actions";
+import { envoyerUneQuittance, queuerTicketPapierPourVente } from "@/app/caisse/[numero]/actions";
 import { nouvelId, query, queryOne } from "@/lib/db";
 import { queuerDocumentImpression } from "@/lib/documents-impression";
 import { emailValide } from "@/lib/email-format";
@@ -42,7 +42,10 @@ export async function demanderQuittanceRetroactive(venteId: string, email: strin
 
 // Même reçu, envoyé à l'impression centralisée (documents_impression, voir
 // migration 0039) plutôt que par email — pour remettre un papier en main
-// propre sans connaître l'email de l'acheteur.
+// propre sans connaître l'email de l'acheteur. PDF A4, imprimé sur
+// l'imprimante étiquettes/clôture (printerNameEtiquettes côté print-agent) —
+// voir reimprimerTicketRetroactif ci-dessous pour le VRAI ticket de caisse
+// (imprimante à bande continue, printerName).
 export async function imprimerQuittanceRetroactive(venteId: string): Promise<ResultatQuittance> {
   if (!(await dashboardEstConnecte())) return { ok: false, error: "Non autorisé." };
 
@@ -50,5 +53,21 @@ export async function imprimerQuittanceRetroactive(venteId: string): Promise<Res
   if (!document) return { ok: false, error: "Vente introuvable." };
 
   await queuerDocumentImpression(document.nomFichier, document.base64);
+  return { ok: true };
+}
+
+// Réimprime le ticket de caisse tel qu'il a été imprimé à l'encaissement
+// (voir queuerTicketPapier dans caisse/[numero]/actions.ts), mais pour une
+// vente précise plutôt que seulement "la dernière" d'une caisse encore
+// ouverte — sur l'imprimante à bande continue (printerName côté
+// print-agent), pas l'imprimante A4 des quittances/étiquettes.
+export async function reimprimerTicketRetroactif(venteId: string, numeroCaisse: number): Promise<ResultatQuittance> {
+  if (!(await dashboardEstConnecte())) return { ok: false, error: "Non autorisé." };
+
+  try {
+    await queuerTicketPapierPourVente(venteId, numeroCaisse);
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Vente introuvable." };
+  }
   return { ok: true };
 }

@@ -334,17 +334,19 @@ export async function encaisserPanier(
 }
 
 // Empile un ticket papier dans la file de print-agent (voir migration 0024
-// et /api/etiquettes) pour la vente la plus récente de cette caisse — comme
-// obtenirDerniereVente juste en dessous, jamais les prix envoyés par le
-// client : toujours recalculés depuis ce qui a réellement été encaissé.
-export async function queuerTicketPapier(caisseId: string, numeroCaisse: number): Promise<void> {
-  const vente = await queryOne<{ id: string; created_at: string; taux_achat: number }>(
-    `SELECT v.id, v.created_at, e.taux_achat
+// et /api/etiquettes) pour UNE vente précise — jamais les prix envoyés par
+// le client : toujours recalculés depuis ce qui a réellement été encaissé.
+// Partagée par queuerTicketPapier (vente la plus récente d'une caisse) et
+// le réimpression a posteriori depuis l'historique dashboard (voir
+// gestion/dashboard/historique/[numero]/actions.ts).
+export async function queuerTicketPapierPourVente(venteId: string, numeroCaisse: number): Promise<void> {
+  const vente = await queryOne<{ created_at: string; taux_achat: number }>(
+    `SELECT v.created_at, e.taux_achat
      FROM ventes v JOIN editions e ON e.id = v.edition_id
-     WHERE v.caisse_id = ? ORDER BY v.created_at DESC LIMIT 1`,
-    [caisseId],
+     WHERE v.id = ?`,
+    [venteId],
   );
-  if (!vente) throw new Error("Vente introuvable pour cette caisse.");
+  if (!vente) throw new Error("Vente introuvable.");
 
   const lignes = await query<{ nom: string; numero_vendeur: number; prix_encaisse: number }>(
     `SELECT a.nom, p.numero_vendeur, va.prix_encaisse
@@ -352,7 +354,7 @@ export async function queuerTicketPapier(caisseId: string, numeroCaisse: number)
      JOIN articles a ON a.id = va.article_id
      JOIN participations p ON p.id = a.participation_id
      WHERE va.vente_id = ?`,
-    [vente.id],
+    [venteId],
   );
 
   const contenu: ContenuTicket = {
@@ -372,6 +374,15 @@ export async function queuerTicketPapier(caisseId: string, numeroCaisse: number)
     numeroCaisse,
     JSON.stringify(contenu),
   ]);
+}
+
+export async function queuerTicketPapier(caisseId: string, numeroCaisse: number): Promise<void> {
+  const vente = await queryOne<{ id: string }>(
+    "SELECT id FROM ventes WHERE caisse_id = ? ORDER BY created_at DESC LIMIT 1",
+    [caisseId],
+  );
+  if (!vente) throw new Error("Vente introuvable pour cette caisse.");
+  await queuerTicketPapierPourVente(vente.id, numeroCaisse);
 }
 
 // Vérifie si la vente est ouverte pour CETTE édition — interrogé en léger
