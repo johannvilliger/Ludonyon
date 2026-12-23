@@ -23,10 +23,33 @@ imprimantes, ou deux postes séparés peuvent chacun n'en gérer qu'une (voir
    dans une file d'attente en base (table `etiquettes_impression`).
 2. Ce programme interroge le site toutes les quelques secondes
    (`GET /api/etiquettes/en-attente`), génère chaque ticket en PDF (logo,
-   n° caisse, articles, 10%, total) et l'envoie directement à l'imprimante
-   installée sous Windows — sans boîte de dialogue.
+   n° caisse, articles, 10%, total) et l'imprime directement — sans boîte
+   de dialogue.
 3. Il informe le site que le ticket est imprimé (ou en échec)
    (`POST /api/etiquettes/[id]/statut`).
+
+**Deux modes d'impression pour les tickets** (`modeImpressionTickets` dans
+`config.json`) :
+
+- **`raster`** (par défaut) : parle directement au protocole de la Brother
+  QL (voir `src/raster-ql.js`, `src/pdf-vers-bitmap.js`, `src/raster-print.js`),
+  sans passer par SumatraPDF ni le pilote Windows - exactement l'approche
+  qui a réglé le même problème à la ludothèque (LudoApp,
+  `src/lib/raster-ql.ts`) après des mois de dépannage : le pilote Brother
+  impose une longueur de coupe fixe qu'il n'ajuste jamais au contenu, donc
+  un ticket de 2 lignes peut sortir avec plusieurs centimètres de blanc
+  inutile, voire plus selon le réglage "Longueur" en place. En mode
+  `raster`, la longueur imprimée correspond exactement au contenu réel du
+  ticket, sans aucun réglage de longueur à faire dans le pilote. Ce mode
+  n'a encore jamais été testé sur du vrai matériel (pas de Windows ni
+  d'imprimante physique disponibles pour le développer) - à vérifier sur
+  place avant de faire confiance au jour J, voir "Vérification" plus bas.
+- **`pdf`** (ancien chemin, secours) : SumatraPDF + le pilote Windows,
+  avec le découpage en bandes `longueurMaxMm` (voir plus bas) pour éviter
+  qu'un ticket trop long soit tronqué de façon incontrôlée par le pilote -
+  bascule immédiate en cas de problème avec le mode `raster`, juste en
+  changeant `modeImpressionTickets` dans `config.json` et en relançant
+  `print-agent.exe` (pas besoin de reconstruire l'exécutable).
 
 ### Étiquettes articles
 
@@ -72,17 +95,45 @@ salle : c'est ce programme qui va chercher le travail, comme un navigateur.
      (laisser vide si ce poste ne gère que les tickets).
    - `pollIntervalMs` : fréquence de vérification en millisecondes
      (5000 = 5 secondes, largement suffisant).
-   - `longueurMaxMm` : DOIT être identique à "Longueur" dans les
-     préférences d'impression Windows de l'imprimante (onglet "De base",
-     format du papier). Le pilote imprime toujours à cette longueur fixe
-     (il ne l'ajuste jamais au contenu, ni ne rogne l'excédent en dehors
-     de P-touch Editor) — un ticket plus long est donc découpé par
-     print-agent lui-même en plusieurs bandes successives ("suite 2/3"…)
-     plutôt que d'être tronqué de façon incontrôlée par le pilote. 150mm
-     par défaut si absent.
+   - `modeImpressionTickets` : `"raster"` (par défaut, recommandé) ou
+     `"pdf"` (secours) - voir "Comment ça marche" ci-dessus.
+   - `largeurRubanMm` : largeur du rouleau à tickets, en mm (54 par défaut -
+     seulement utilisé en mode `raster`). L'imprimante refuse le job
+     ("mauvais type de rouleau") si ça ne correspond pas au rouleau
+     physiquement chargé.
+   - `avanceMm` : avance avant la coupe en fin de ticket, en mm (3 par
+     défaut - seulement utilisé en mode `raster`).
+   - `longueurMaxMm` : utilisé seulement en mode `pdf` - DOIT alors être
+     identique à "Longueur" dans les préférences d'impression Windows de
+     l'imprimante (onglet "De base", format du papier). Le pilote imprime
+     toujours à cette longueur fixe (il ne l'ajuste jamais au contenu, ni ne
+     rogne l'excédent en dehors de P-touch Editor) — un ticket plus long est
+     donc découpé par print-agent lui-même en plusieurs bandes successives
+     ("suite 2/3"…) plutôt que d'être tronqué de façon incontrôlée par le
+     pilote. 150mm par défaut si absent. Sans effet en mode `raster`, qui
+     n'a pas cette limitation.
 3. Double-cliquer sur `print-agent.exe`. Une fenêtre de console reste
    ouverte et affiche chaque ticket imprimé — la laisser tourner pendant
    tout le troc.
+
+### Vérification du mode raster avant le jour J
+
+Le mode `raster` (impression tickets) n'a jamais été testé sur du vrai
+matériel au moment d'écrire ces lignes - avant de s'y fier pour de vrai :
+
+1. Construire et copier le `.exe` comme d'habitude, `config.json` avec
+   `modeImpressionTickets` absent ou à `"raster"`.
+2. Passer une vente de test avec "Ticket papier" coché, vérifier dans la
+   console que le ticket s'imprime sans erreur, et à l'œil que
+   l'orientation, la longueur (pas de bande blanche en trop) et la lisibilité
+   sont correctes.
+3. Si le ticket ne s'imprime pas du tout (erreur affichée dans la console,
+   probablement liée au module natif `@grandchef/node-printer` mal chargé
+   dans l'exécutable pkg), ou si le résultat physique n'est pas correct
+   (orientation, miroir, coupe manquante...) : passer `modeImpressionTickets`
+   à `"pdf"` dans `config.json`, relancer `print-agent.exe` (pas besoin de
+   reconstruire), et le signaler pour corriger le mode `raster` avant de
+   réessayer.
 
 ## Construire le .exe depuis les sources
 
@@ -92,7 +143,9 @@ npm install
 npm run build:exe
 ```
 
-Le fichier `dist/print-agent.exe` est généré — le copier avec
+Le fichier `dist/print-agent.exe` est généré (plus volumineux qu'avant -
+~190 Mo - à cause des modules natifs embarqués pour le mode `raster` :
+`@napi-rs/canvas`, `pdfjs-dist`, `@grandchef/node-printer`) — le copier avec
 `config.example.json` (renommé en `config.json` et rempli) sur le PC
 d'impression.
 

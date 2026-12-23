@@ -6,6 +6,7 @@ const path = require("path");
 const { genererTicketsPdf, LONGUEUR_MAX_MM_DEFAUT } = require("./ticket-pdf");
 const { genererEtiquettesPdf } = require("./etiquettes-pdf");
 const { imprimer } = require("./print");
+const { imprimerRaster } = require("./raster-print");
 const { getPrinters } = require("pdf-to-printer");
 
 // Dans un .exe empaqueté (voir pkg dans package.json), __dirname pointe
@@ -179,6 +180,20 @@ async function traiterUnTour(config) {
   }
 }
 
+// Mode raster (défaut) : on imprime directement au protocole de
+// l'imprimante (voir raster-print.js), qui respecte exactement le nombre de
+// lignes du ticket - plus besoin de découper en bandes "longueurMaxMm" pour
+// contourner une longueur fixe imposée par le pilote, puisqu'on ne passe
+// plus par lui. On demande donc à genererTicketsPdf une seule "bande" en lui
+// donnant une limite très large (jamais atteinte par un vrai ticket de
+// troc), plutôt que de changer sa logique de découpage (gardée telle
+// quelle pour le mode pdf, qui en a toujours besoin).
+const LONGUEUR_SANS_LIMITE_MM = 2000;
+
+function modeImpressionTickets(config) {
+  return config.modeImpressionTickets === "pdf" ? "pdf" : "raster";
+}
+
 async function traiterTicketsUnTour(config) {
   let tickets;
   try {
@@ -188,11 +203,14 @@ async function traiterTicketsUnTour(config) {
     return;
   }
 
+  const mode = modeImpressionTickets(config);
+
   for (const ticket of tickets) {
-    console.log(`Ticket ${ticket.id} (caisse ${ticket.contenu.numeroCaisse}) — impression…`);
+    console.log(`Ticket ${ticket.id} (caisse ${ticket.contenu.numeroCaisse}) — impression (mode ${mode})…`);
     let cheminsPdf = [];
     try {
-      cheminsPdf = await genererTicketsPdf(ticket.contenu, ticket.id, config.longueurMaxMm);
+      const longueurMax = mode === "raster" ? LONGUEUR_SANS_LIMITE_MM : config.longueurMaxMm;
+      cheminsPdf = await genererTicketsPdf(ticket.contenu, ticket.id, longueurMax);
       if (cheminsPdf.length > 1) {
         console.log(`  -> ticket découpé en ${cheminsPdf.length} bandes (trop long pour longueurMaxMm).`);
       }
@@ -200,7 +218,14 @@ async function traiterTicketsUnTour(config) {
         const cheminArchive = path.join(dossierTickets(), `ticket-${ticket.id}-${i + 1}.pdf`);
         fs.copyFileSync(cheminPdf, cheminArchive);
         console.log(`  -> PDF enregistré : ${cheminArchive}`);
-        await imprimer(cheminPdf, config.printerName);
+        if (mode === "raster") {
+          await imprimerRaster(cheminPdf, config.printerName, {
+            largeurRubanMm: config.largeurRubanMm,
+            avanceMm: config.avanceMm,
+          });
+        } else {
+          await imprimer(cheminPdf, config.printerName);
+        }
       }
       await marquerStatut(config, ticket.id, "imprimee");
       console.log("  -> imprimé.");
@@ -247,10 +272,18 @@ async function main() {
   const config = chargerConfig();
   console.log(`print-agent démarré — site : ${config.siteUrl}`);
   if (config.printerName) {
-    console.log(
-      `  tickets   -> imprimante "${config.printerName}" — longueur max : ` +
-        `${config.longueurMaxMm || LONGUEUR_MAX_MM_DEFAUT}mm (doit correspondre à "Longueur" dans les préférences d'impression Windows)`,
-    );
+    const mode = modeImpressionTickets(config);
+    if (mode === "raster") {
+      console.log(
+        `  tickets   -> imprimante "${config.printerName}" — mode raster direct ` +
+          `(ruban ${config.largeurRubanMm || 54}mm, pas de limite de longueur, pas besoin de régler "Longueur" dans le pilote)`,
+      );
+    } else {
+      console.log(
+        `  tickets   -> imprimante "${config.printerName}" — mode pdf (SumatraPDF/pilote), longueur max : ` +
+          `${config.longueurMaxMm || LONGUEUR_MAX_MM_DEFAUT}mm (doit correspondre à "Longueur" dans les préférences d'impression Windows)`,
+      );
+    }
   }
   if (config.printerNameEtiquettes) {
     console.log(`  étiquettes -> imprimante "${config.printerNameEtiquettes}"`);

@@ -4,5 +4,8 @@
   "printerName": "Brother QL-820NWB",
   "printerNameEtiquettes": "",
   "pollIntervalMs": 5000,
+  "modeImpressionTickets": "raster",
+  "largeurRubanMm": 54,
+  "avanceMm": 3,
   "longueurMaxMm": 150
 }
